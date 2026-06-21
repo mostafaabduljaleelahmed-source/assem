@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Management - Testing Tool</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ===== Login Screen ===== -->
+<div id="loginScreen" class="screen active">
+    <div class="login-container">
+        <h1>نظام إدارة الطلاب</h1>
+        <p class="subtitle">Testing Tool</p>
+        
+        <div class="error-box" id="loginError" style="display:none;"></div>
+        
+        <form onsubmit="handleLogin(event)">
+            <div class="form-group">
+                <label>اسم المستخدم</label>
+                <input type="text" id="loginUsername" placeholder="مثال: Assem" required>
+            </div>
+            
+            <div class="form-group">
+                <label>رمز PIN</label>
+                <input type="password" id="loginPin" placeholder="4 أرقام على الأقل">
+            </div>
+            
+            <button type="submit" class="btn btn-primary">تسجيل الدخول</button>
+        </form>
+        
+        <p class="info-text">
+            🔧 حساب الاختبار الافتراضي:<br>
+            <strong>Username:</strong> Assem<br>
+            <strong>PIN:</strong> 1234
+        </p>
+    </div>
+</div>
+
+<!-- ===== Dashboard Screen ===== -->
+<div id="dashboardScreen" class="screen">
+    <div class="navbar">
+        <div class="navbar-brand">
+            <h2>لوحة التحكم</h2>
+        </div>
+        <div class="navbar-menu">
+            <button class="nav-btn active" onclick="switchTab('dashboard')">Dashboard</button>
+            <button class="nav-btn" onclick="switchTab('students')">الطلاب</button>
+            <button class="nav-btn" onclick="switchTab('groups')">المجموعات</button>
+            <button class="nav-btn" onclick="switchTab('sessions')">الجلسات</button>
+            <button class="nav-btn" onclick="switchTab('attendance')">الحضور</button>
+            <button class="nav-btn" onclick="switchTab('logs')">السجل</button>
+            <button class="btn btn-danger btn-small" onclick="logout()">تسجيل الخروج</button>
+        </div>
+        <div class="user-info">
+            <span id="currentUser"></span>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Dashboard Tab -->
+        <div id="tab-dashboard" class="tab active">
+            <h2>الإحصائيات العامة</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3 id="totalStudents">-</h3>
+                    <p>إجمالي الطلاب</p>
+                </div>
+                <div class="stat-card">
+                    <h3 id="activeStudents">-</h3>
+                    <p>الطلاب النشطين</p>
+                </div>
+                <div class="stat-card danger">
+                    <h3 id="expelledStudents">-</h3>
+                    <p>الطلاب المطرودين</p>
+                </div>
+                <div class="stat-card warning">
+                    <h3 id="warningStudents">-</h3>
+                    <p>بتحذير</p>
+                </div>
+            </div>
+            <button class="btn btn-primary" onclick="loadDashboardStats()">تحديث الإحصائيات</button>
+        </div>
+
+        <!-- Students Tab -->
+        <div id="tab-students" class="tab">
+            <div class="tab-header">
+                <h2>إدارة الطلاب</h2>
+                <button class="btn btn-primary btn-small" onclick="openStudentModal()">+ طالب جديد</button>
+            </div>
+            
+            <div class="form-group">
+                <input type="text" id="studentSearch" placeholder="ابحث بالاسم أو الهاتف..." oninput="loadStudents()">
+            </div>
+
+            <div id="studentsTable" class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>الاسم</th>
+                            <th>هاتف الطالب</th>
+                            <th>هاتف الولي</th>
+                            <th>الحالة</th>
+                            <th>الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentsBody"></tbody>
+                </table>
+            </div>
+            <div id="noStudents" class="empty-state">لا يوجد طلاب</div>
+        </div>
+
+        <!-- Groups Tab -->
+        <div id="tab-groups" class="tab">
+            <div class="tab-header">
+                <h2>المجموعات</h2>
+                <button class="btn btn-primary btn-small" onclick="openGroupModal()">+ مجموعة جديدة</button>
+            </div>
+
+            <div id="groupsTable" class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>اسم المجموعة</th>
+                            <th>عدد الطلاب</th>
+                            <th>عدد الجلسات</th>
+                            <th>الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="groupsBody"></tbody>
+                </table>
+            </div>
+            <div id="noGroups" class="empty-state">لا يوجد مجموعات</div>
+        </div>
+
+        <!-- Sessions Tab -->
+        <div id="tab-sessions" class="tab">
+            <div class="tab-header">
+                <h2>الجلسات</h2>
+                <button class="btn btn-primary btn-small" onclick="openSessionModal()">+ جلسة جديدة</button>
+            </div>
+
+            <div id="sessionsTable" class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>المجموعة</th>
+                            <th>التاريخ</th>
+                            <th>الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sessionsBody"></tbody>
+                </table>
+            </div>
+            <div id="noSessions" class="empty-state">لا يوجد جلسات</div>
+        </div>
+
+        <!-- Attendance Tab -->
+        <div id="tab-attendance" class="tab">
+            <h2>تسجيل الحضور</h2>
+            <div class="form-group">
+                <label>اختر الجلسة:</label>
+                <select id="sessionSelect" onchange="loadSessionStudents()">
+                    <option value="">-- اختر جلسة --</option>
+                </select>
+            </div>
+
+            <div id="attendanceTable" class="table-container" style="display:none;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>اسم الطالب</th>
+                            <th>الحضور</th>
+                        </tr>
+                    </thead>
+                    <tbody id="attendanceBody"></tbody>
+                </table>
+                <button class="btn btn-success" onclick="saveAttendance()" style="margin-top:10px;">حفظ الحضور</button>
+            </div>
+        </div>
+
+        <!-- Logs Tab -->
+        <div id="tab-logs" class="tab">
+            <h2>سجل العمليات</h2>
+            <button class="btn btn-primary btn-small" onclick="loadLogs()">تحديث السجل</button>
+
+            <div id="logsTable" class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>المستخدم</th>
+                            <th>العملية</th>
+                            <th>التفاصيل</th>
+                            <th>التاريخ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logsBody"></tbody>
+                </table>
+            </div>
+            <div id="noLogs" class="empty-state">لا يوجد سجلات</div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== Modal: Student ===== -->
+<div id="studentModal" class="modal">
+    <div class="modal-content">
+        <h2 id="studentModalTitle">طالب جديد</h2>
+        <form onsubmit="saveStudent(event)">
+            <input type="hidden" id="studentId">
+            <div class="form-group">
+                <label>الاسم الكامل</label>
+                <input type="text" id="studentName" required>
+            </div>
+            <div class="form-group">
+                <label>هاتف الطالب</label>
+                <input type="tel" id="studentPhone" required>
+            </div>
+            <div class="form-group">
+                <label>هاتف ولي الأمر</label>
+                <input type="tel" id="guardianPhone" required>
+            </div>
+            <div class="form-group">
+                <label>المجموعة</label>
+                <select id="studentGroup" required>
+                    <option value="">-- اختر مجموعة --</option>
+                </select>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('studentModal')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ===== Modal: Group ===== -->
+<div id="groupModal" class="modal">
+    <div class="modal-content">
+        <h2>مجموعة جديدة</h2>
+        <form onsubmit="saveGroup(event)">
+            <input type="hidden" id="groupId">
+            <div class="form-group">
+                <label>اسم المجموعة</label>
+                <input type="text" id="groupName" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('groupModal')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ===== Modal: Session ===== -->
+<div id="sessionModal" class="modal">
+    <div class="modal-content">
+        <h2>جلسة جديدة</h2>
+        <form onsubmit="saveSession(event)">
+            <div class="form-group">
+                <label>المجموعة</label>
+                <select id="sessionGroup" required>
+                    <option value="">-- اختر مجموعة --</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>التاريخ</label>
+                <input type="date" id="sessionDate" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('sessionModal')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

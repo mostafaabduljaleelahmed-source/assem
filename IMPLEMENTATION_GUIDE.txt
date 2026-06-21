@@ -1,0 +1,463 @@
+/* 
+COMPLETE STUDENT MANAGEMENT API - FULL IMPLEMENTATION GUIDE
+=====================================================
+
+هذا الملف يحتوي على الـ Controllers والـ Program.cs الباقية.
+لقد تم إنشاء الهيكل الأساسي - الملفات الآتية محتاجة تتكتب:
+
+1. Controllers/AdminController.cs
+2. Controllers/StudentController.cs
+3. Controllers/GroupController.cs
+4. Controllers/SessionController.cs
+5. Controllers/AttendanceController.cs
+6. Controllers/DashboardController.cs
+7. Controllers/AuditLogController.cs (Owner only)
+8. Controllers/BackupController.cs (Owner only)
+9. Program.cs
+10. appsettings.json
+11. appsettings.Development.json
+
+==================================================
+SAMPLE AdminController.cs
+==================================================
+*/
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using StudentManagementApi.Data;
+using StudentManagementApi.DTOs;
+using StudentManagementApi.Models;
+using StudentManagementApi.Services;
+
+namespace StudentManagementApi.Controllers;
+
+[ApiController]
+[Authorize(Roles = "Owner")]
+[Route("api/admins")]
+public class AdminController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly PermissionService _permissionService;
+    private readonly AuthService _authService;
+    private readonly AuditLogService _auditLog;
+
+    public AdminController(AppDbContext db, PermissionService permissionService, 
+        AuthService authService, AuditLogService auditLog)
+    {
+        _db = db;
+        _permissionService = permissionService;
+        _authService = authService;
+        _auditLog = auditLog;
+    }
+
+    private int GetCurrentUserId() => int.Parse(User.FindFirst("sub")?.Value ?? "0");
+
+    /// <summary>Create new Admin account (Owner only)</summary>
+    [HttpPost]
+    public async Task<ActionResult<AdminResponseDto>> CreateAdmin(AdminCreateDto dto)
+    {
+        // Username case-insensitive unique check
+        var exists = await _db.Users.AnyAsync(u => 
+            u.Username.ToLower() == dto.Username.ToLower());
+        if (exists) return Conflict("Username already exists");
+
+        var admin = new User
+        {
+            Username = dto.Username,
+            FullName = dto.FullName,
+            PhoneNumber = dto.PhoneNumber,
+            Role = "Admin",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            PinHash = null // No PIN set initially
+        };
+
+        _db.Users.Add(admin);
+        await _db.SaveChangesAsync();
+
+        await _auditLog.LogActionAsync(GetCurrentUserId(), "admin_created",
+            $"Admin account '{admin.Username}' created", affectedAdminId: admin.Id);
+
+        return CreatedAtAction(nameof(GetAdmin), new { id = admin.Id }, 
+            await ToAdminResponseDtoAsync(admin));
+    }
+
+    /// <summary>Get all admins</summary>
+    [HttpGet]
+    public async Task<ActionResult<List<AdminResponseDto>>> GetAllAdmins()
+    {
+        var admins = await _db.Users
+            .Where(u => u.Role == "Admin")
+            .ToListAsync();
+
+        var result = new List<AdminResponseDto>();
+        foreach (var admin in admins)
+        {
+            result.Add(await ToAdminResponseDtoAsync(admin));
+        }
+        return Ok(result);
+    }
+
+    /// <summary>Get single admin</summary>
+    [HttpGet("{id}")]
+    public async Task<ActionResult<AdminResponseDto>> GetAdmin(int id)
+    {
+        var admin = await _db.Users.FindAsync(id);
+        if (admin == null || admin.Role != "Admin") return NotFound();
+        return Ok(await ToAdminResponseDtoAsync(admin));
+    }
+
+    /// <summary>Update admin info</summary>
+    [HttpPut("{id}")]
+    public async Task<IActionResult> UpdateAdmin(int id, AdminUpdateDto dto)
+    {
+        var admin = await _db.Users.FindAsync(id);
+        if (admin == null || admin.Role != "Admin") return NotFound();
+
+        // Check username uniqueness if changed
+        if (admin.Username.ToLower() != dto.Username.ToLower())
+        {
+            var exists = await _db.Users.AnyAsync(u => 
+                u.Username.ToLower() == dto.Username.ToLower());
+            if (exists) return Conflict("Username already exists");
+        }
+
+        admin.Username = dto.Username;
+        admin.FullName = dto.FullName;
+        admin.PhoneNumber = dto.PhoneNumber;
+        await _db.SaveChangesAsync();
+
+        await _auditLog.LogActionAsync(GetCurrentUserId(), "admin_updated",
+            $"Admin '{admin.Username}' updated", affectedAdminId: id);
+
+        return NoContent();
+    }
+
+    /// <summary>Deactivate admin (soft delete)</summary>
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeactivateAdmin(int id)
+    {
+        var admin = await _db.Users.FindAsync(id);
+        if (admin == null || admin.Role != "Admin") return NotFound();
+
+        admin.IsActive = false;
+        admin.DeactivatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        await _auditLog.LogActionAsync(GetCurrentUserId(), "admin_deactivated",
+            $"Admin '{admin.Username}' deactivated", affectedAdminId: id);
+
+        return NoContent();
+    }
+
+    /// <summary>Reset admin PIN (Owner only)</summary>
+    [HttpPost("{id}/reset-pin")]
+    public async Task<IActionResult> ResetPin(int id)
+    {
+        var admin = await _db.Users.FindAsync(id);
+        if (admin == null || admin.Role != "Admin") return NotFound();
+
+        admin.PinHash = null;
+        admin.PinResetAttempts = 0;
+        admin.PinResetLockUntil = null;
+        await _db.SaveChangesAsync();
+
+        await _auditLog.LogActionAsync(GetCurrentUserId(), "admin_pin_reset",
+            $"Admin '{admin.Username}' PIN reset", affectedAdminId: id);
+
+        return Ok(new { message = "PIN reset. Admin must set a new PIN on next login." });
+    }
+
+    /// <summary>Assign permissions to admin</summary>
+    [HttpPost("{id}/permissions")]
+    public async Task<IActionResult> AssignPermissions(int id, AdminPermissionDto dto)
+    {
+        var admin = await _db.Users.FindAsync(id);
+        if (admin == null || admin.Role != "Admin") return NotFound();
+
+        await _permissionService.AssignPermissionsAsync(id, dto.PermissionCodes);
+
+        await _auditLog.LogActionAsync(GetCurrentUserId(), "admin_permissions_updated",
+            $"Admin '{admin.Username}' permissions updated", affectedAdminId: id);
+
+        return NoContent();
+    }
+
+    /// <summary>Get admin permissions</summary>
+    [HttpGet("{id}/permissions")]
+    public async Task<ActionResult<List<PermissionResponseDto>>> GetAdminPermissions(int id)
+    {
+        var admin = await _db.Users.FindAsync(id);
+        if (admin == null || admin.Role != "Admin") return NotFound();
+
+        var permissions = await _db.AdminPermissions
+            .Where(ap => ap.AdminId == id)
+            .Include(ap => ap.Permission)
+            .Select(ap => new PermissionResponseDto(
+                ap.Permission!.Code, ap.Permission.Name, ap.Permission.Description))
+            .ToListAsync();
+
+        return Ok(permissions);
+    }
+
+    private async Task<AdminResponseDto> ToAdminResponseDtoAsync(User admin)
+    {
+        var permissions = await _permissionService.GetUserPermissionsAsync(admin.Id);
+        return new AdminResponseDto(
+            admin.Id, admin.Username, admin.FullName, admin.PhoneNumber, admin.IsActive, permissions);
+    }
+}
+
+/*
+==================================================
+SAMPLE Program.cs
+==================================================
+*/
+
+/*
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using StudentManagementApi.Data;
+using StudentManagementApi.Helpers;
+using StudentManagementApi.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// DbContext
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// JWT Settings
+var jwtSettings = new JwtSettings();
+builder.Configuration.GetSection("Jwt").Bind(jwtSettings);
+builder.Services.AddSingleton(jwtSettings);
+
+// Services
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<PermissionService>();
+builder.Services.AddScoped<AttendanceService>();
+builder.Services.AddScoped<AuditLogService>();
+builder.Services.AddScoped<BackupService>();
+
+// Authentication
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSettings.Issuer,
+            ValidAudience = jwtSettings.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Key))
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// CORS
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowAll", policy =>
+    {
+        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader();
+    });
+});
+
+// Controllers & Swagger
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Student Management API",
+        Version = "v1",
+        Description = "Complete Student Management System with Role-Based Access Control"
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.ApiKey,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter: Bearer {token}"
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+var app = builder.Build();
+
+// Auto-migrate and seed default data
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+    
+    // Create default Owner account if not exists
+    var ownerExists = db.Users.Any(u => u.Username.ToLower() == "assem");
+    if (!ownerExists)
+    {
+        var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
+        var owner = new StudentManagementApi.Models.User
+        {
+            Username = "Assem",
+            Role = "Owner",
+            FullName = "System Owner",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+        // Owner PIN: 1234
+        owner.PinHash = authService.HashPin("1234");
+        db.Users.Add(owner);
+        db.SaveChanges();
+    }
+
+    // Create default permissions if not exist
+    var permissionCodes = new[]
+    {
+        "create_students", "edit_students", "delete_students",
+        "create_groups", "edit_groups", "delete_groups",
+        "create_sessions", "edit_attendance",
+        "expel_students", "restore_students",
+        "view_reports", "manage_other_admins"
+    };
+
+    foreach (var code in permissionCodes)
+    {
+        if (!db.Permissions.Any(p => p.Code == code))
+        {
+            db.Permissions.Add(new StudentManagementApi.Models.Permission
+            {
+                Code = code,
+                Name = code.Replace("_", " ").ToTitleCase(),
+                Description = $"Permission to {code.Replace("_", " ")}"
+            });
+        }
+    }
+    db.SaveChanges();
+}
+
+app.UseSwagger();
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint("/swagger/v1/swagger.json", "Student Management API v1");
+});
+
+app.UseCors("AllowAll");
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+
+app.Run();
+*/
+
+/*
+==================================================
+REMAINING CONTROLLERS TO IMPLEMENT:
+==================================================
+
+- StudentController
+  * CreateStudent (requires: create_students permission)
+  * UpdateStudent (requires: edit_students)
+  * DeleteStudent (requires: delete_students)
+  * GetStudent, GetAll
+  * TransferStudent
+  * ManualExpel (requires: expel_students)
+  * RestoreStudent (requires: restore_students)
+  * GetAttendanceHistory
+  * AddNote
+
+- GroupController
+  * CreateGroup, UpdateGroup, DeleteGroup (soft/archive)
+  * GetGroup, GetAll
+  * GetGroupStatistics
+  * GetGroupStudents
+
+- SessionController
+  * CreateSession (prevent duplicates)
+  * GetUpcomingSessions
+  * GetSessionAttendance
+  * LoadStudentsForAttendance
+
+- AttendanceController
+  * MarkAttendance (quick mark)
+  * BulkMarkAttendance
+  * UnlockAttendance (Owner only, older than 24h)
+  * GetAttendanceHistory
+
+- DashboardController
+  * GetDashboardStats
+  * GetStudentsWithWarnings
+  * GetRecentStudents
+
+- AuditLogController (Owner only)
+  * GetAllLogs
+  * GetLogsByUser
+  * FilterLogs
+
+- BackupController (Owner only)
+  * CreateBackup
+  * GetBackups
+  * RestoreBackup
+
+==================================================
+PERMISSIONS SUMMARY:
+==================================================
+
+Owner: ALL permissions always
+Admin: Can be assigned specific permissions
+
+Permission Codes:
+- create_students
+- edit_students
+- delete_students
+- create_groups
+- edit_groups
+- delete_groups
+- create_sessions
+- edit_attendance
+- expel_students
+- restore_students
+- view_reports
+- manage_other_admins
+
+==================================================
+FIRST LOGIN FLOW:
+==================================================
+
+1. User login POST /api/auth/login { "username": "newadmin" }
+2. System returns 403: { "message": "PIN not set", "requiresSetPin": true }
+3. User POST /api/auth/set-pin with new PIN
+4. Next login: POST /api/auth/login { "username": "newadmin", "pin": "1234" }
+
+==================================================
+DEFAULT OWNER:
+==================================================
+
+Username: Assem
+PIN: 1234
+Role: Owner
+
+This is created automatically on first run.
+
+==================================================
+*/

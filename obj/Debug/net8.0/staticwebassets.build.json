@@ -1,0 +1,77 @@
+{
+  "Version": 1,
+  "Hash": "C167dtC+UCnyjcoxjVgKjK8nHMd9SUfalx2ZuEEq1RI=",
+  "Source": "StudentManagementApi",
+  "BasePath": "_content/StudentManagementApi",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [
+    {
+      "Name": "StudentManagementApi\\wwwroot",
+      "Source": "StudentManagementApi",
+      "ContentRoot": "D:\\StudentManagementApitest\\wwwroot\\",
+      "BasePath": "_content/StudentManagementApi",
+      "Pattern": "**"
+    }
+  ],
+  "Assets": [
+    {
+      "Identity": "D:\\StudentManagementApitest\\wwwroot\\css\\style.css",
+      "SourceId": "StudentManagementApi",
+      "SourceType": "Discovered",
+      "ContentRoot": "D:\\StudentManagementApitest\\wwwroot\\",
+      "BasePath": "_content/StudentManagementApi",
+      "RelativePath": "css/style.css",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "PreferTarget",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "CopyToOutputDirectory": "Never",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot\\css\\style.css"
+    },
+    {
+      "Identity": "D:\\StudentManagementApitest\\wwwroot\\index.html",
+      "SourceId": "StudentManagementApi",
+      "SourceType": "Discovered",
+      "ContentRoot": "D:\\StudentManagementApitest\\wwwroot\\",
+      "BasePath": "_content/StudentManagementApi",
+      "RelativePath": "index.html",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "PreferTarget",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "CopyToOutputDirectory": "Never",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot\\index.html"
+    },
+    {
+      "Identity": "D:\\StudentManagementApitest\\wwwroot\\js\\app.js",
+      "SourceId": "StudentManagementApi",
+      "SourceType": "Discovered",
+      "ContentRoot": "D:\\StudentManagementApitest\\wwwroot\\",
+      "BasePath": "_content/StudentManagementApi",
+      "RelativePath": "js/app.js",
+      "AssetKind": "All",
+      "AssetMode": "All",
+      "AssetRole": "Primary",
+      "AssetMergeBehavior": "PreferTarget",
+      "AssetMergeSource": "",
+      "RelatedAsset": "",
+      "AssetTraitName": "",
+      "AssetTraitValue": "",
+      "CopyToOutputDirectory": "Never",
+      "CopyToPublishDirectory": "PreserveNewest",
+      "OriginalItemSpec": "wwwroot\\js\\app.js"
+    }
+  ]
+}
